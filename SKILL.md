@@ -211,6 +211,16 @@ REVIEW
   → Skip STEP 3 (Phase A, Phase B) and STEP 4 entirely.
   → No team discussion. All findings come from the checklist only.
 
+  ⚠️ REVIEW → FIX TRANSITION (critical — do not skip):
+  After delivering the REVIEW findings, if the developer asks to fix any of them:
+    → Re-classify the work as FEATURE.
+    → Do NOT start writing any code yet.
+    → Run STEP 3 Phase A for each fix (ask the team's blocking questions).
+    → Run STEP 3 Phase B (full team discussion — all 7 always roles + 3 conditional).
+    → Then STEP 4 (open questions), then STEP 5 FEATURE output with the actual code.
+    → The whole point of the team discussion is to catch problems BEFORE code is written.
+       Skipping it and going straight to fixes causes multiple rounds of re-fixes.
+
 DB_OPS
   → Load references/db-ops-guide.md immediately.
   → Ask: "Which operation?
@@ -234,9 +244,17 @@ MIGRATION
 DEBUG
   → Ask: "Share the traceback or describe the wrong behavior."
   → STEP 2: Read the files the traceback names (models, views, controllers).
-  → Report: exact root cause + file:line + proposed fix with code.
-  → Load references/coding-standards.md before writing any fix.
-  → Skip STEP 3 and STEP 4 entirely.
+  → Report: exact root cause + file:line. Do NOT write any fix code yet.
+  → Load references/coding-standards.md.
+  → Skip STEP 3 and STEP 4 for root-cause diagnosis only.
+
+  ⚠️ DEBUG → FIX TRANSITION (critical — do not skip):
+  After identifying the root cause, before writing any fix:
+    → Re-classify the fix as FEATURE.
+    → Run STEP 3 Phase B — at minimum ARCHITECT + BACKEND + QA speak.
+       (Phase A questions only if the fix scope is genuinely unclear.)
+    → Then write the fix code in STEP 5 FEATURE format.
+    → This prevents fixing one bug and introducing two more.
 
 KT
   → If the module name is NOT stated in the requirement:
