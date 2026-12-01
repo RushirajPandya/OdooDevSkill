@@ -388,6 +388,10 @@ Then each role speaks **once** — findings and concerns based on the confirmed 
 **[CONSULTANT]** — Standard vs custom gap analysis. What Odoo already handles out-of-the-box. What genuinely needs custom code. Risk of over-engineering. Phase 1 scope recommendation.
 
 **[FUNCTIONAL]** — Which standard model and fields to extend. Existing wizards, views, or computed fields that can be reused. Standard Odoo behaviors the custom code must not break. Known module limitations or quirks in this VERSION.
+  ⚠️ Non-standard view structures — flag immediately if the requirement touches any of these:
+  - `res.config.settings`: no `//sheet` — settings views use `//div[hasclass('settings')]`; each setting block is `<setting>` not a field group
+  - `account.move` (invoice/bill): structure differs between CE and EE — always read the actual parent view before writing any XPath
+  - `stock.picking`, `mrp.production`: deeply nested views with multiple inherited layers — verify XPath targets by reading the file, never from memory
 
 **[ARCHITECT]** — `_inherit` vs `_name + _inherit`? Computed stored or not? Wizard vs cron vs server action? Circular dependency risk?
 Multi-company: `company_id` on every business model, `company_ids` for shared master data, `with_company()` for cross-company flows.
@@ -669,6 +673,14 @@ Check in this order:
     - Values read from `rec.field_name` AFTER `super().write()` are already the NEW state
     - Any value that must reflect what was there BEFORE the write must be captured before calling `super()`
     - Common case: checking a M2M or O2M field after `super()` to see what was removed — it is already updated, so the "removed" items are gone and the check produces wrong results
+22. View XPath target validation — for every XML view file that uses `<xpath expr="...">`:
+    - Read the actual parent view XML from ADDONS_PATH / ENTERPRISE_PATH
+    - Verify that the XPath `expr` target element EXISTS in that parent view — do not assume
+    - Known non-standard parent views that commonly cause this error:
+      * `res.config.settings` — has NO `//sheet`; use `//div[hasclass('settings')]` or a named `//setting` block
+      * `res.partner` — form has `//sheet` but address fields are inside `//group[@name='address']`
+      * `account.move` (invoice) — structure differs between EE and CE; always read the actual file
+    - A wrong XPath target raises `ParseError` on module install/upgrade — silent until install time
 
 ---
 
