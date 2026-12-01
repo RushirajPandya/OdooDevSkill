@@ -274,10 +274,13 @@ NEW_MODULE / FEATURE / INTEGRATION
 
   SIMPLE (single field / single method / familiar pattern / clear requirement):
     Skip Phase A entirely.
-    Phase B: CONSULTANT + FUNCTIONAL + ARCHITECT + BACKEND findings only.
+    Phase B: CONSULTANT + FUNCTIONAL + ARCHITECT + BACKEND + QA findings only.
+    (QA always speaks — skipping it causes missed edge cases on every fix.)
     Then STEP 5. Total questions: zero unless something is genuinely blocking.
 
-  COMPLEX (touches accounting / multi-company / integrations / unclear scope / new domain):
+  COMPLEX (touches accounting / multi-company / integrations / unclear scope / new domain /
+           security groups / record rules / access rights / ir.rule / ir.model.access /
+           res.groups / sudo / SUPERUSER / permission logic):
     STEP 3 Phase A — but ONLY ask questions that are genuinely unclear from the requirement
     and source code. If the answer can be reasonably assumed, state the assumption and move on.
     Then Phase B (all roles) → STEP 4 (only unresolved questions) → STEP 5.
@@ -378,7 +381,7 @@ SCOPE:   [single company or multi / all records or filtered]
 
 Then each role speaks **once** — findings and concerns based on the confirmed answers. No generic advice. No re-asking questions already answered.
 
-**For SIMPLE work types** (routed from ROUTE block): only CONSULTANT + FUNCTIONAL + ARCHITECT + BACKEND speak. All other roles stay silent.
+**For SIMPLE work types** (routed from ROUTE block): CONSULTANT + FUNCTIONAL + ARCHITECT + BACKEND + QA speak. BA, AUDITOR, and conditional roles stay silent unless the requirement touches their domain.
 
 **[BA]** — Exact Odoo flow: which model → which button → which state transition → which notification. Reports or email templates needed?
 
@@ -614,6 +617,17 @@ QUALITY SCORE: [n]/10
 ANTI-PATTERNS FOUND: [list]
 ```
 
+Before checking — use values already detected in ON LOAD, never ask again:
+- VERSION → drives all version-specific checks (item 4, item 19 conditional, etc.) — apply the correct rules for this version automatically
+- ADDONS_PATH / ENTERPRISE_PATH → read the standard model source for every `_inherit` found in the custom module; use the live source as reference, not memory
+- CUSTOM_PATH → scope the scan to custom modules only; standard/enterprise paths are read-only reference
+- This catches: unnecessary overrides (standard already handles it), wrong super() call order, version-wrong API patterns
+
+After delivering findings — if any finding reveals a project-wide rule worth locking in:
+- Write it to the project CLAUDE.md (detected in ON LOAD STEP F) under a `## Review Findings` section
+- Example: "All @api.constrains in this project must raise ValidationError — UserError found and corrected in [module] on [date]"
+- This way every future Claude session on this project already knows the rule — no need to find it again
+
 Check in this order:
 1. Golden Rule — any edits inside standard Odoo addons?
 2. Security — `sudo()` without comment, missing record rules, public routes without auth
@@ -630,6 +644,31 @@ Check in this order:
 13. `selection_add` — any `selection_add` without `ondelete` for every added value (silent data corruption on module uninstall)
 14. Standard reimplementation — any custom code that duplicates functionality already in a standard Odoo module (flag: use `_inherit` and `super()` instead, or just configure it)
 15. Functional gaps — any flow missing a standard Odoo behavior it should preserve (approval routing, chatter tracking, activity scheduling) that the custom code silently bypasses
+16. Archival / deactivation safety — every model that drives side-effects (adds groups, creates assignments, links records):
+    - Does `write()` override check for `active` changing True → False and trigger the reverse action (revoke groups, remove assignments)?
+    - Does `_apply_*` or equivalent method guard against `not rec.active` to skip archived records?
+    - Deactivating a record that drives other records MUST undo those effects — verify explicitly
+17. @api.constrains exception type — every `@api.constrains` method must raise `ValidationError`, never `UserError`:
+    - `UserError` skips the ORM constraint-collection pass on `create_multi` / bulk imports
+    - On batch operations, `UserError` from a constrains method produces incorrect or missing error messages
+    - Fix: `from odoo.exceptions import ValidationError` and raise it, not `UserError`
+18. Unused / dead code — scan every file for:
+    - Fields defined on the model but never read, written, or referenced anywhere in the module
+    - Imports (`import`, `from ... import`) that are never used in that file
+    - Methods that are defined but never called (not overrides, not API-decorated, not referenced)
+    - Flag each with file:line — dead code adds maintenance burden and misleads future readers
+19. [CONDITIONAL — only if `arch.xpath()` calls exist in the module] XPath string interpolation:
+    - Any `arch.xpath(f"...")` or `arch.xpath("..." % ...)` or `.format()` with a dynamic value?
+    - f-string interpolation with values containing `'`, `"`, or special chars raises `lxml.etree.XPathSyntaxError` — not `XMLSyntaxError` — so a broad `except` misses it and the form 500s silently
+    - Standard fix: `arch.xpath(f"//tag[@{attr}=$val]", val=value)` — lxml handles escaping via keyword args
+20. [CONDITIONAL — only if `write()` is overridden with field-change detection logic] write() tracked-keys completeness:
+    - List every field in `vals` whose change must trigger a side-effect in this override
+    - Is every one of those fields explicitly checked / included in the trigger condition?
+    - A missing field means that side-effect silently does not run when only that field changes
+21. [CONDITIONAL — only if `write()` is overridden and reads `rec.field_name` after `super().write()`] Pre/post write() state timing:
+    - Values read from `rec.field_name` AFTER `super().write()` are already the NEW state
+    - Any value that must reflect what was there BEFORE the write must be captured before calling `super()`
+    - Common case: checking a M2M or O2M field after `super()` to see what was removed — it is already updated, so the "removed" items are gone and the check produces wrong results
 
 ---
 
