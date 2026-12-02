@@ -603,36 +603,29 @@ Extend via `_inherit` in a custom module instead. State this explicitly.
 
 ### REVIEW
 
-Structure findings as:
+Review the module like the senior developer who will be paged when it breaks.
+Order of importance: **correct → safe → holds under load → tested → fast → lean.**
 
-```
-REVIEW REPORT — [module name]
+#### Before checking — use ON LOAD context, never ask again
+- **VERSION** → drives all version-specific checks (item 4, 19–21 conditional) — apply the correct rules automatically
+- **ADDONS_PATH / ENTERPRISE_PATH** → read the standard model source for every `_inherit` found in the custom module; live source is the reference, not memory
+- **CUSTOM_PATH** → scope the scan to custom modules only; standard/enterprise paths are read-only reference
+- Catches: unnecessary overrides (standard already handles it), wrong `super()` order, version-wrong API patterns
 
-CRITICAL  (must fix before go-live)
-  [file:line] Issue. Fix: ...
+#### Check before you report
+Every finding needs a **concrete failure case**: *"if [input / state / action], then [wrong result / crash / data loss / install failure]."* No concrete case = no finding. Before adding any finding:
+- Re-read the lines — confirm the code path actually executes
+- Grep the whole module before calling anything unused
+- For version-wrong patterns: confirm VERSION from ON LOAD before flagging
+- For XPath targets: read the actual parent view XML from ADDONS_PATH — do not assume
 
-WARNING   (should fix, risk if left)
-  [file:line] Issue. Fix: ...
+#### After delivering findings
+If any finding reveals a project-wide rule worth locking in:
+- Write it to the project CLAUDE.md under `## Review Findings`
+- Example: *"All `@api.constrains` in this project must raise `ValidationError` — `UserError` found and corrected in [module] on [date]"*
+- Every future Claude session on this project then starts already knowing the rule
 
-INFO      (improvement, no immediate risk)
-  [file:line] Issue. Fix: ...
-
-QUALITY SCORE: [n]/10
-ANTI-PATTERNS FOUND: [list]
-```
-
-Before checking — use values already detected in ON LOAD, never ask again:
-- VERSION → drives all version-specific checks (item 4, item 19 conditional, etc.) — apply the correct rules for this version automatically
-- ADDONS_PATH / ENTERPRISE_PATH → read the standard model source for every `_inherit` found in the custom module; use the live source as reference, not memory
-- CUSTOM_PATH → scope the scan to custom modules only; standard/enterprise paths are read-only reference
-- This catches: unnecessary overrides (standard already handles it), wrong super() call order, version-wrong API patterns
-
-After delivering findings — if any finding reveals a project-wide rule worth locking in:
-- Write it to the project CLAUDE.md (detected in ON LOAD STEP F) under a `## Review Findings` section
-- Example: "All @api.constrains in this project must raise ValidationError — UserError found and corrected in [module] on [date]"
-- This way every future Claude session on this project already knows the rule — no need to find it again
-
-Check in this order:
+#### What to check — scan in this order
 1. Golden Rule — any edits inside standard Odoo addons?
 2. Security — `sudo()` without comment, missing record rules, public routes without auth
 3. Performance — `search()` without limit inside a loop, missing `index=True` on filtered fields
@@ -681,6 +674,45 @@ Check in this order:
       * `res.partner` — form has `//sheet` but address fields are inside `//group[@name='address']`
       * `account.move` (invoice) — structure differs between EE and CE; always read the actual file
     - A wrong XPath target raises `ParseError` on module install/upgrade — silent until install time
+
+#### Output format
+
+```
+REVIEW — [module name]
+Odoo [VERSION] | [EDITION] | [CUSTOM_PATH/module_name]
+
+What this module does: [2–3 sentences — business purpose, models owned, main flows]
+
+─────────────────────────────────────────────────────
+MUST FIX  (golden rule violations, security holes, data loss, install/upgrade failures,
+           wrong exception types, broken archival logic)
+
+N. Finding title  (file:line)
+   What this is:  [one sentence — what the code is trying to do]
+   Problem:       [one sentence — what is wrong and the concrete failure case]
+   Fix:           [minimal exact code change — not vague guidance]
+   If we skip it: [concrete consequence — data loss / install failure / silent wrong result]
+
+─────────────────────────────────────────────────────
+SHOULD FIX  (missing tests on risky logic, real N+1 or loop performance, dead code,
+             version-wrong patterns, write() timing bugs, XPath unsafe interpolation)
+
+─────────────────────────────────────────────────────
+NICE TO HAVE  (translation gaps, _description missing on low-risk models, minor cleanup)
+
+─────────────────────────────────────────────────────
+Verdict:      Ship.  OR  Verdict: fix [N] and [M] first.
+Lean:         -[N] lines possible.   (omit if no lean findings)
+Not checked:  [one line — tests not run / external API not reachable / file not readable]
+```
+
+Rules for the output:
+- Number all findings across all three groups so the developer can say "fix 2 and 5"
+- Nothing found: `What this module does:` → `Looks good. Ship.` → one line on what was checked
+- Every finding must have all four parts — What this is / Problem / Fix / If we skip it
+- No finding without a concrete failure case (re-read the lines, grep before calling anything unused)
+- Propose the smallest fix that works; prefer fixes that delete code over ones that add layers
+- No style opinions, no "consider", no vague worries — findings only
 
 ---
 
