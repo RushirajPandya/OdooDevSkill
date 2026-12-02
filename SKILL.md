@@ -207,7 +207,7 @@ REVIEW
        3. Scan ALL other modules in CUSTOM_PATH for the same _inherit on the same model.
             Flag any conflicts: two custom modules overriding the same method on the same model
             is a silent bug — only the last one loaded wins.
-  → Jump directly to STEP 5 REVIEW output (15-item checklist).
+  → Jump directly to STEP 5 REVIEW output (23-item checklist).
   → Skip STEP 3 (Phase A, Phase B) and STEP 4 entirely.
   → No team discussion. All findings come from the checklist only.
 
@@ -250,6 +250,8 @@ DEBUG
 
   ⚠️ DEBUG → FIX TRANSITION (critical — do not skip):
   After identifying the root cause, before writing any fix:
+    → Grep every caller of the method/function being fixed across CUSTOM_PATH.
+       Fix the root cause once in the shared code — never patch one caller while the shared function stays broken.
     → Re-classify the fix as FEATURE.
     → Run STEP 3 Phase B — at minimum ARCHITECT + BACKEND + QA speak.
        (Phase A questions only if the fix scope is genuinely unclear.)
@@ -443,6 +445,16 @@ Infrastructure: 3. ...
 **Before any code: confirm all files are in CUSTOM_PATH, never inside the Odoo server.**
 
 Then read `references/coding-standards.md` before writing any code.
+
+**Deliberate scope limits must be marked in code:**
+Any shortcut, known limitation, or deferred scope gets a comment at the exact line:
+```python
+# shortcut: <ceiling — what this breaks above>, <upgrade trigger — when to revisit>
+# shortcut: single-company only — no company_id guard, upgrade when multi-company is needed
+# shortcut: works for ≤500 records, move to background job when volume exceeds this
+# shortcut: hardcoded account code 1000, replace with ir.config_parameter when COA varies
+```
+Never silently accept a limitation. Name it where it matters so the next developer knows.
 
 ### NEW_MODULE
 ```
@@ -653,20 +665,26 @@ If any finding reveals a project-wide rule worth locking in:
     - Fields defined on the model but never read, written, or referenced anywhere in the module
     - Imports (`import`, `from ... import`) that are never used in that file
     - Methods that are defined but never called (not overrides, not API-decorated, not referenced)
+    - Grep the whole module + tests before flagging anything as unused — it may be referenced dynamically or in XML
     - Flag each with file:line — dead code adds maintenance burden and misleads future readers
-19. [CONDITIONAL — only if `arch.xpath()` calls exist in the module] XPath string interpolation:
-    - Any `arch.xpath(f"...")` or `arch.xpath("..." % ...)` or `.format()` with a dynamic value?
+19. `shortcut:` markers — scan for `# shortcut:` comments in the module:
+    - Each marker should name a **ceiling** (what breaks above this limit) AND an **upgrade trigger** (when to fix it)
+    - A `# shortcut:` without an upgrade trigger gets a `no-trigger` flag — it will silently rot
+    - Any obvious scope limitation (single-company assumption, hardcoded value, record limit) WITHOUT a marker is a finding — undocumented technical debt is worse than documented shortcuts
+    - Report all markers as an inventory: `file:line — <what was simplified> — ceiling: <limit> — upgrade: <trigger>`
+20. [CONDITIONAL — only if `arch.xpath()` calls exist in the module] XPath string interpolation:
+    - Any `arch.xpath(f"...")` or `arch.xpath("..." % ...")` or `.format()` with a dynamic value?
     - f-string interpolation with values containing `'`, `"`, or special chars raises `lxml.etree.XPathSyntaxError` — not `XMLSyntaxError` — so a broad `except` misses it and the form 500s silently
     - Standard fix: `arch.xpath(f"//tag[@{attr}=$val]", val=value)` — lxml handles escaping via keyword args
-20. [CONDITIONAL — only if `write()` is overridden with field-change detection logic] write() tracked-keys completeness:
+21. [CONDITIONAL — only if `write()` is overridden with field-change detection logic] write() tracked-keys completeness:
     - List every field in `vals` whose change must trigger a side-effect in this override
     - Is every one of those fields explicitly checked / included in the trigger condition?
     - A missing field means that side-effect silently does not run when only that field changes
-21. [CONDITIONAL — only if `write()` is overridden and reads `rec.field_name` after `super().write()`] Pre/post write() state timing:
+22. [CONDITIONAL — only if `write()` is overridden and reads `rec.field_name` after `super().write()`] Pre/post write() state timing:
     - Values read from `rec.field_name` AFTER `super().write()` are already the NEW state
     - Any value that must reflect what was there BEFORE the write must be captured before calling `super()`
     - Common case: checking a M2M or O2M field after `super()` to see what was removed — it is already updated, so the "removed" items are gone and the check produces wrong results
-22. View XPath target validation — for every XML view file that uses `<xpath expr="...">`:
+23. View XPath target validation — for every XML view file that uses `<xpath expr="...">`:
     - Read the actual parent view XML from ADDONS_PATH / ENTERPRISE_PATH
     - Verify that the XPath `expr` target element EXISTS in that parent view — do not assume
     - Known non-standard parent views that commonly cause this error:
@@ -680,6 +698,7 @@ If any finding reveals a project-wide rule worth locking in:
 ```
 REVIEW — [module name]
 Odoo [VERSION] | [EDITION] | [CUSTOM_PATH/module_name]
+Scale:  [single-company / multi-company] | [expected record volume, e.g. "~500 records/month"]
 
 What this module does: [2–3 sentences — business purpose, models owned, main flows]
 
