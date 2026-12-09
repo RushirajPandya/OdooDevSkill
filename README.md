@@ -32,6 +32,44 @@ git pull origin main
 
 ---
 
+## Per-project hook (recommended)
+
+The skill rules inject once when you run `/odoo-dev`. In long conversations Claude can drift from the rules. The hook reinjects the critical gates before **every** Claude turn — the same mechanism [ponytail](https://github.com/DietrichGebert/ponytail) uses.
+
+**Install in an Odoo project** (run once per project, requires Node.js):
+
+```bash
+node ~/.claude/skills/odoo-dev/scripts/install.js /path/to/your/odoo/project
+```
+
+Or from inside the project directory:
+
+```bash
+cd /your/odoo/project
+node ~/.claude/skills/odoo-dev/scripts/install.js
+```
+
+This writes a `UserPromptSubmit` hook to `.claude/settings.json` in that project. Start a new Claude Code session to activate it.
+
+**What it injects** before every turn:
+
+```
+ODOO-DEV RULES ACTIVE
+Before any code → Phase A questions first → Phase B all 7 roles speak
+Route gates: REVIEW→FIX / DEBUG→FIX must re-trigger Phase B
+REVIEW: scan all 23 checklist items in order
+```
+
+**Remove the hook:**
+
+```bash
+node ~/.claude/skills/odoo-dev/scripts/uninstall.js /path/to/your/odoo/project
+```
+
+The install is idempotent — running it twice never duplicates the hook.
+
+---
+
 ## What it does
 
 1. **ON LOAD** — reads `odoo.conf` to detect: version, standard addons path, enterprise path (if present), all custom addons paths, and OS platform
