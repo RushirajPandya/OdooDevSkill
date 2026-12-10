@@ -243,8 +243,17 @@ MIGRATION
 
 DEBUG
   → Ask: "Share the traceback or describe the wrong behavior."
-  → STEP 2: Read the files the traceback names (models, views, controllers).
-  → Report: exact root cause + file:line. Do NOT write any fix code yet.
+  → STEP 2: Read the files the traceback names. Then go deeper:
+      1. Find the method where it fails → read its full body
+      2. If it calls super() → read the parent implementation in the MRO
+      3. If it's a computed field → read the compute method and all @api.depends fields
+      4. If it's a view error → read the view XML and the parent view it inherits
+      5. If it's an access error → read the security CSV and all ir.rule records for the model
+      Keep reading until you have the exact file:line that produces the wrong result.
+  → Root cause = the exact file:line + the exact condition that triggers it.
+     "The issue is in the write() method" is NOT a root cause.
+     "In sale_order.py:L234, `vals.get('state')` is checked after super().write() so the old state is gone" IS a root cause.
+  → Do NOT write any fix code yet.
   → Load references/coding-standards.md.
   → Skip STEP 3 and STEP 4 for root-cause diagnosis only.
 
@@ -292,15 +301,25 @@ NEW_MODULE / FEATURE / INTEGRATION
 
 ## STEP 2 — READ LIVE SOURCE CODE
 
-**Do not answer from memory.** Use ADDONS_PATH and ENTERPRISE_PATH (detected in ON LOAD).
+**Do not answer from memory. Every claim about standard Odoo behavior must come from reading the source.**
 
 For each domain mentioned in the requirement:
 1. `ls ADDONS_PATH` — find the module directory by name (use ENTERPRISE_PATH if the module is EE-only)
 2. `ls [module]/models/` — see which model files exist
 3. Read the most relevant model file(s) for the requirement
-4. If a feature or method is not found in source → search the web before making any claim about it
 
-After reading, extract: model names, `_inherit` chains, key fields/methods, security groups, existing report actions.
+**Read deeper until you find the actual implementation:**
+- Found a method? Read its full body — not just the signature.
+- Method calls `super()`? Find the parent class in the MRO and read that too. Keep going up the chain until you find where the behavior actually lives.
+- Field is computed? Read every method in `@api.depends` and the compute method itself.
+- View involved? Read the view XML file AND the parent view it inherits from.
+- `_inherit` on a standard model? Read the standard model's source for every field/method being overridden.
+
+**Never stop at the first file. The bug or behavior you need is usually one or two levels deeper than the first read.**
+
+If a feature or method is not found after reading the source → say "I could not locate this in the source" — never guess.
+
+After reading, extract: model names, full `_inherit` chains, key fields/methods, security groups, existing report actions. Cite file:line for every claim.
 
 ---
 
@@ -381,7 +400,16 @@ EDGE:    [confirmed failure / cancel / rejection path]
 SCOPE:   [single company or multi / all records or filtered]
 ```
 
-Then each role speaks **once** — findings and concerns based on the confirmed answers. No generic advice. No re-asking questions already answered.
+⚠️ **READ BEFORE YOU SPEAK — applies to every role:**
+Every claim about standard Odoo behavior must be backed by source code you have read in this session.
+- Before stating how a standard method works → read it at ADDONS_PATH / ENTERPRISE_PATH
+- Before stating what fields a standard model has → read the model file
+- Before stating an XPath target exists → read the view XML
+- "I believe standard Odoo does X" without reading = not allowed
+- If you haven't read it yet → read it now, then speak
+- Cite your source: `[module]/models/file.py:L42` or `[module]/views/file.xml:L18`
+
+Then each role speaks **once** — findings and concerns based on the confirmed answers AND source code read. No generic advice. No re-asking questions already answered.
 
 **For SIMPLE work types** (routed from ROUTE block): CONSULTANT + FUNCTIONAL + ARCHITECT + BACKEND + QA speak. BA, AUDITOR, and conditional roles stay silent unless the requirement touches their domain.
 

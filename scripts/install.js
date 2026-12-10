@@ -21,6 +21,12 @@ const MARKER_END = '<!-- odoo-dev-end -->';
 const CLAUDE_MD_SECTION = `${MARKER_START}
 ## odoo-dev rules (enforced every session)
 
+**Read before you speak (every role, every claim):**
+Never state how standard Odoo works from memory.
+Before claiming a method / field / view / behavior exists → read the source file first.
+Root cause in DEBUG = exact file:line, not a general area.
+Cite file:line for every claim about standard Odoo behavior.
+
 **Before any code (FEATURE / NEW_MODULE / INTEGRATION):**
 - Phase A first: ask all blocking questions (business scope, not obvious from code)
 - Phase B: ALL 7 always-roles must speak before writing any code

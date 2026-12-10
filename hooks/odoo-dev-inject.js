@@ -4,6 +4,12 @@
 
 const REMINDER = `ODOO-DEV RULES ACTIVE — apply these before acting on the developer's message:
 
+READ BEFORE YOU SPEAK (every role, every claim):
+  Never state how standard Odoo works from memory.
+  Before claiming a method / field / view / behavior exists → read the source file first.
+  Root cause in DEBUG = exact file:line, not a general area.
+  If you haven't read it → read it now, then speak. Cite file:line for every claim.
+
 Before any code (FEATURE / NEW_MODULE / INTEGRATION):
   → Phase A first: ask every blocking question (business scope, not obvious from code)
   → Phase B: ALL 7 always-roles must speak before writing any code
