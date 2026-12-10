@@ -365,21 +365,33 @@ By this point STEP 2 has already read the live source code. Each role uses both 
   - Should this extend an existing Odoo model or create a new one?
   - Does this need to run on multiple records at once (batch) or one at a time?
   - Any risk of circular dependency with existing custom modules?
+  — (INTEGRATION only) —
+  - Direction: Odoo sends to external (push) or external sends to Odoo (webhook / pull)?
+  - Sync (user waits for the API response) or async (queue / cron / background task)?
 
 [BACKEND]
   - Any external API call involved? Synchronous or async?
   - Does this run on potentially large datasets (1000+ records)?
   - Any field that must stay unique across all records?
+  — (INTEGRATION only) —
+  - What authentication method does the external API use? (API key / OAuth2 / Basic auth / JWT / mTLS)
+  - What is the rate limit? What happens on HTTP 429 or 503?
+  - Is idempotency required — can the same request be sent twice without side-effects?
 
 [QA]
   - What is the most common mistake a user will make with this flow?
   - Is there a cancel or undo path after the action runs?
   - What permission level should NOT be able to trigger this?
+  — (INTEGRATION only) —
+  - When the external system is down: fail visibly / retry with backoff / queue silently?
 
 [AUDITOR]
   - Does this expose any data to portal users or public routes?
   - Any operation here that requires bypassing record rules (sudo)?
   - Sensitive fields involved (bank details, salary, personal data)?
+  — (INTEGRATION only) —
+  - Where do API credentials live: ir.config_parameter (UI-editable) or server env variable (ops-managed)?
+    API keys must never appear in source code — confirm before proceeding.
 
 — CONDITIONAL — speak only if relevant —
 
@@ -396,15 +408,6 @@ By this point STEP 2 has already read the live source code. Each role uses both 
   - Does this add or change any database column, table, or constraint?
   - Any new Python package dependency?
   - Needs a scheduled job (ir.cron) or is it always user-triggered?
-
-[INTEGRATION] — only when work type is INTEGRATION
-  - What authentication method does the external API use? (API key / OAuth2 / Basic auth / JWT / mTLS)
-  - Direction: Odoo sends data to external (push) OR external sends data to Odoo (webhook / pull)?
-  - Sync (user waits for the API response) or async (queue / cron job / background task)?
-  - What is the rate limit on the external API? What happens on HTTP 429 or 503?
-  - When the external system is down: fail visibly to user / retry with backoff / queue silently?
-  - Is idempotency required? Can the same request be safely sent twice without side-effects?
-  - Where do API credentials live: ir.config_parameter (UI-editable) or server env variable (ops-managed)?
 ```
 
 **⛔ Stop here. Present all role questions together in one message. Do not proceed to Phase B until the developer answers.**
