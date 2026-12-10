@@ -113,6 +113,40 @@ EXISTS →
   Tell the developer:
     "✓ Odoo configuration appended to your existing CLAUDE.md."
 
+STEP G — WRITE VERSION-SPECIFIC ORM PATTERNS TO CLAUDE.md
+
+After STEP F, always append (or replace if marker exists) the following section to CLAUDE.md.
+Use marker `<!-- odoo-version-patterns -->` to make it idempotent.
+Fill the correct block based on detected VERSION:
+
+```
+<!-- odoo-version-patterns -->
+## Active ORM Patterns — Odoo [VERSION]
+
+### O2M / M2M writes
+[VERSION 19+]  → Command.create({}) / Command.link(id) / Command.set([ids])
+                  from odoo.fields import Command
+[VERSION 16/17/18] → tuple syntax: (0,0,{}) create, (4,id) link, (6,0,[ids]) set
+
+### Raw SQL
+[VERSION 19+]  → from odoo.tools import SQL
+                  self.env.cr.execute(SQL("SELECT %s", val))
+[VERSION 16/17/18] → self.env.cr.execute("SELECT %s", (val,))
+
+### Name search
+[VERSION 19+]  → _rec_names_search = ['name', 'ref']  (on the model class)
+[VERSION 16/17/18] → def name_search(self, name='', args=None, operator='ilike', limit=100)
+
+### Version-specific warnings (applied automatically)
+[VERSION 17+]  → _description missing on any model raises UserWarning on every server load
+[VERSION 17+]  → JS files must have /** @odoo-module **/ as the FIRST LINE or they are silently not loaded
+[VERSION 19+]  → export_string_translation=False on Char fields that are codes/refs (not user labels)
+<!-- end-odoo-version-patterns -->
+```
+
+This section is what every Claude session on this project reads at startup.
+When the client upgrades Odoo versions, run /odoo-dev again — this section is rewritten with the new version's patterns automatically.
+
 Then ask only:
 
 ```
@@ -236,18 +270,53 @@ UPGRADE
   → Skip STEP 3 and STEP 4 entirely.
 
 PERFORMANCE
-  → Ask: "Describe the slow behavior: which screen / action / report / cron?
-          Approximately how many records are involved?
-          Does it time out or just take a long time?"
-  → STEP 2: Read the method or view that handles the slow operation.
-       Look specifically for:
-         - search() / browse() without limit inside a loop (N+1)
-         - Missing index=True on fields used in domain filters
-         - Computed stored fields with broad @api.depends chains
-         - report or cron processing all records without pagination
-  → Report: exact bottleneck (file:line) + concrete fix.
-       Do NOT re-architect the whole module — fix the specific slow path only.
-  → Skip STEP 3 and STEP 4 entirely.
+  → Ask:
+      "1. Where is it slow? (screen name / button / menu path / cron job name / report name)
+       2. How many records does the slow operation touch? (rough estimate)
+       3. New code being designed, or existing code that became slow?"
+
+  For NEW CODE (design for performance from the start):
+    → Treat as NEW_MODULE / FEATURE — run full STEP 2 → Phase A → Phase B.
+    → Phase B ARCHITECT must answer: sync or background job?
+    → Phase B BACKEND must apply performance rules from coding-standards.md before writing any code.
+    → This path does NOT skip the team discussion — performance design needs it.
+
+  For EXISTING CODE (slow in production or staging):
+    → STEP 2: Read the method/view that handles the slow action.
+    → Diagnose systematically in this order — stop at the first confirmed bottleneck:
+
+    A. UI action (button / page load / list view slow):
+         - Open browser network tab → find the slowest RPC call
+         - Ask developer: "Which RPC takes longest? Share the method name and duration."
+         - Read that method in the custom module
+         - Check for: search/browse without limit inside a loop (N+1)
+
+    B. Search / list view slow:
+         - Check domain fields: do any filtering fields have index=True?
+         - Ask developer to run:
+             EXPLAIN ANALYZE SELECT ... FROM [model_table] WHERE [domain];
+         - Share output — missing index shows Seq Scan on large table
+
+    C. Computed field slow or triggering constantly:
+         - Read @api.depends chain — is it too broad? (e.g. depends on a M2M that changes constantly)
+         - Is store=True missing? (recomputed every read instead of once on write)
+         - Is it called inside a loop on a recordset?
+
+    D. Cron job slow or timing out:
+         - Read the cron method — does it process ALL records at once?
+         - Fix: paginate with limit/offset, process in batches of 500–1000
+         - Check for N+1 inside the loop — use mapped() or search_read() before the loop
+
+    E. Report slow to generate:
+         - Read the report action and QWeb template
+         - Does the domain load the entire table?
+         - Does the template access relational fields per-line (N+1 in QWeb)?
+         - Fix: pre-load with search_read, pass as dict to template
+
+    → Report: bottleneck category (A/B/C/D/E) + exact file:line + concrete fix.
+         Do NOT re-architect the whole module — fix the specific slow path only.
+         One fix at a time — verify each fix before the next.
+    → Skip STEP 3 and STEP 4 for existing-code PERFORMANCE diagnosis.
 
 DB_OPS
   → Load references/db-ops-guide.md immediately.
@@ -859,42 +928,80 @@ Rules for the output:
 
 ---
 
-### AUTO TEST STUBS — Always after NEW_MODULE / FEATURE / INTEGRATION code
+### AUTO TESTS — Always after NEW_MODULE / FEATURE / INTEGRATION code
 
-After delivering implementation code, QA role **always** outputs a ready-to-drop test file. No need to ask.
+After delivering implementation code, QA role **always** outputs a complete, runnable test file.
+**No TODOs. No placeholders. Use the actual model names, field names, method names, and state values from the code just delivered.**
+
+Rules for writing the test file:
+- Class name: `Test` + the actual model class name (e.g. `TestSaleOrderCustom`)
+- `setUpClass`: create the minimum records needed — real `create()` calls with real field values
+- Each test method: call the actual method, assert the actual outcome
+- State values: use the exact selection keys from the delivered code (e.g. `'sale'`, `'draft'`, `'done'`)
+- If Odoo 19+: use `Command.create({...})` for O2M lines. If 16/17/18: use `(0, 0, {...})`
+- If the module has no cancel flow, skip `test_cancel_and_reconfirm`
+- If the module has no access restriction, skip `test_access_rights_blocked`
 
 ```python
-# tests/test_[module_name].py
+# tests/test_[actual_module_name].py
 from odoo.tests.common import TransactionCase
 from odoo.tests import tagged
 
 @tagged('post_install', '-at_install')
-class Test[ModelName](TransactionCase):
+class Test[ActualModelClassName](TransactionCase):
 
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        # TODO: create shared fixtures (partner, company, product, etc.)
+        # Create exactly the records needed — real values, not placeholders
+        cls.[fixture] = cls.env['[actual.model]'].create({
+            '[field_name]': [value],
+            ...
+        })
 
     def test_happy_path(self):
-        # TODO: normal flow — record created, state confirmed, output correct
+        # Call the actual action method from the delivered code
+        self.[fixture].[actual_action_method]()
+        self.assertEqual(self.[fixture].[state_field], '[expected_state]')
+        self.assertEqual(self.[fixture].[output_field], [expected_value])
 
     def test_validation_error(self):
-        # TODO: bad input → raises UserError or ValidationError
+        # Trigger the actual @api.constrains or UserError condition from the delivered code
+        with self.assertRaises(ValidationError):
+            self.env['[actual.model]'].create({
+                '[field_that_fails]': [invalid_value],
+            })
 
     def test_cancel_and_reconfirm(self):
-        # TODO: confirm → cancel → confirm again — no corrupt state
+        # Only if the delivered code has a cancel + reconfirm flow
+        self.[fixture].[confirm_method]()
+        self.[fixture].[cancel_method]()
+        self.[fixture].[confirm_method]()
+        self.assertEqual(self.[fixture].[state_field], '[confirmed_state]')
 
     def test_double_action(self):
-        # TODO: button clicked twice — no duplicate record or journal entry
+        # Call the same action twice — verify no duplicate record or entry created
+        self.[fixture].[actual_action_method]()
+        self.[fixture].[actual_action_method]()
+        count = self.env['[actual.model]'].search_count(
+            [('[link_field]', '=', self.[fixture].id)]
+        )
+        self.assertEqual(count, 1)
 
     def test_access_rights_blocked(self):
-        # TODO: user without permission → raises AccessError
+        # Only if the delivered code has a specific group restriction
+        user = self.env['res.users'].create({
+            'name': 'Test User No Access',
+            'login': 'test_no_access@example.com',
+            'groups_id': [(6, 0, [self.env.ref('base.group_user').id])],
+        })
+        with self.assertRaises(AccessError):
+            self.[fixture].with_user(user).[actual_action_method]()
 ```
 
-Fill stub bodies from the actual delivered code — model name, method names, field names. Developer drops the file into `tests/`, fills the TODOs, runs with:
+Run with:
 ```bash
-./odoo-bin --test-enable --stop-after-init -d [dbname] -u [module]
+./odoo-bin --test-enable --stop-after-init -d [dbname] -u [module_name]
 ```
 
 ---
