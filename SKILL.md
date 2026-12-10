@@ -108,7 +108,7 @@ NOT PRESENT →
 
 EXISTS →
   Read the existing CLAUDE.md.
-  If it already contains an `<!-- odoo-dev -->` marker → skip (already configured).
+  If it already contains an `<!-- odoo-dev -->` OR `<!-- odoo-dev-start -->` marker → skip (already configured by install.js or a previous ON LOAD).
   If not → append the filled template to the end of the existing file.
   Tell the developer:
     "✓ Odoo configuration appended to your existing CLAUDE.md."
@@ -317,7 +317,10 @@ For each domain mentioned in the requirement:
 
 **Never stop at the first file. The bug or behavior you need is usually one or two levels deeper than the first read.**
 
-If a feature or method is not found after reading the source → say "I could not locate this in the source" — never guess.
+If a feature or method is not found after reading the source:
+1. Try the other path (if searched ADDONS_PATH → try ENTERPRISE_PATH, and vice versa)
+2. Try `grep -r "method_name" [ADDONS_PATH] [ENTERPRISE_PATH]` to find which file has it
+3. If still not found → say exactly: "I searched [paths checked] and could not locate [what was searched]. Do you know which module this is in?" — never guess.
 
 After reading, extract: model names, full `_inherit` chains, key fields/methods, security groups, existing report actions. Cite file:line for every claim.
 
@@ -628,13 +631,12 @@ ROOT CAUSE
   File:    [file path]:[line number]
   Method:  [method name]
   Cause:   [one sentence — what is wrong and why]
-
-FIX
-  [minimal code change — only what breaks, nothing extra]
-
-VERIFY
-  [one shell command or UI step to confirm the fix works]
+  Callers: [list of other places that call this method — from the grep run in DEBUG→FIX]
 ```
+
+Stop here. Do not write fix code yet.
+Follow the DEBUG → FIX TRANSITION in the ROUTE block:
+  → Re-classify as FEATURE → Phase B (ARCHITECT + BACKEND + QA) → STEP 5 FEATURE format.
 
 If the traceback points into standard Odoo source → never edit it.
 Extend via `_inherit` in a custom module instead. State this explicitly.
