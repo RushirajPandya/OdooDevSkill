@@ -145,19 +145,25 @@ Scan custom modules at CUSTOM_PATH after reading the requirement.
 4. About data, DB restore, or importing from old system?
       YES → DB_OPS or MIGRATION
 
-5. Review/audit only, no building?
+5. Upgrading Odoo from one version to another (e.g. 16 → 17)?
+      YES → UPGRADE
+
+6. Complaint about speed, timeout, slow query, or high load — no wrong result?
+      YES → PERFORMANCE
+
+7. Review/audit only, no building?
       YES → REVIEW
 
-6. Bug report, traceback, or wrong behavior in existing code?
+8. Bug report, traceback, or wrong behavior in existing code?
       YES → DEBUG
 
-7. Need to document or hand over existing code to another developer or client?
+9. Need to document or hand over existing code to another developer or client?
       YES → KT
 ```
 
 Report detected type + get developer confirmation before proceeding.
 
-Work types: `NEW_MODULE` / `FEATURE` / `INTEGRATION` / `DB_OPS` / `MIGRATION` / `REVIEW` / `DEBUG` / `KT`
+Work types: `NEW_MODULE` / `FEATURE` / `INTEGRATION` / `DB_OPS` / `MIGRATION` / `UPGRADE` / `PERFORMANCE` / `REVIEW` / `DEBUG` / `KT`
 
 ### Edition Detection
 
@@ -207,7 +213,7 @@ REVIEW
        3. Scan ALL other modules in CUSTOM_PATH for the same _inherit on the same model.
             Flag any conflicts: two custom modules overriding the same method on the same model
             is a silent bug — only the last one loaded wins.
-  → Jump directly to STEP 5 REVIEW output (23-item checklist).
+  → Jump directly to STEP 5 REVIEW output (25-item checklist).
   → Skip STEP 3 (Phase A, Phase B) and STEP 4 entirely.
   → No team discussion. All findings come from the checklist only.
 
@@ -220,6 +226,28 @@ REVIEW
     → Then STEP 4 (open questions), then STEP 5 FEATURE output with the actual code.
     → The whole point of the team discussion is to catch problems BEFORE code is written.
        Skipping it and going straight to fixes causes multiple rounds of re-fixes.
+
+UPGRADE
+  → Load references/upgrade-guide.md immediately.
+  → Ask: "Which version are you upgrading FROM and TO? (e.g. 16 → 17)"
+  → STEP 2: Read the custom modules at CUSTOM_PATH — scan every model, view, and Python file
+       for version-wrong API patterns that will break on the target version.
+  → Follow upgrade-guide.md process.
+  → Skip STEP 3 and STEP 4 entirely.
+
+PERFORMANCE
+  → Ask: "Describe the slow behavior: which screen / action / report / cron?
+          Approximately how many records are involved?
+          Does it time out or just take a long time?"
+  → STEP 2: Read the method or view that handles the slow operation.
+       Look specifically for:
+         - search() / browse() without limit inside a loop (N+1)
+         - Missing index=True on fields used in domain filters
+         - Computed stored fields with broad @api.depends chains
+         - report or cron processing all records without pagination
+  → Report: exact bottleneck (file:line) + concrete fix.
+       Do NOT re-architect the whole module — fix the specific slow path only.
+  → Skip STEP 3 and STEP 4 entirely.
 
 DB_OPS
   → Load references/db-ops-guide.md immediately.
@@ -250,6 +278,16 @@ DEBUG
       4. If it's a view error → read the view XML and the parent view it inherits
       5. If it's an access error → read the security CSV and all ir.rule records for the model
       Keep reading until you have the exact file:line that produces the wrong result.
+
+  If no traceback is available (wrong result, silent failure, unexpected value):
+      → Identify the method that produces the output the developer sees
+      → Propose adding _logger statements to verify runtime values:
+           import logging
+           _logger = logging.getLogger(__name__)
+           _logger.info("DEBUG %s: vals=%s, result=%s", self._name, vals, result)
+      → Ask the developer to run the action and share the log output
+      → Only after seeing actual runtime values: identify root cause at file:line
+
   → Root cause = the exact file:line + the exact condition that triggers it.
      "The issue is in the write() method" is NOT a root cause.
      "In sale_order.py:L234, `vals.get('state')` is checked after super().write() so the old state is gone" IS a root cause.
@@ -460,6 +498,7 @@ Multi-company: `company_id` on every business model, `company_ids` for shared ma
 
 **[BACKEND]** — `super()` call order? O2M/M2M writes (Odoo 19+: `Command.create/link/set`; 16–18: tuple syntax)? Raw SQL (Odoo 19+: `SQL()`; 16–18: `cr.execute("...", (val,))`)? N+1 query risk?
 Mail: needs `mail.thread` + `mail.activity.mixin`? `tracking=True` on key fields? `message_post()` vs `_message_log()`?
+*(INTEGRATION only)* — Credentials only in `ir.config_parameter`, never in source code. Log every external call: endpoint + request body + response status + response body (truncated) — required for production debugging. Handle partial failures: if 5 of 10 records sync and the 6th fails, what is the rollback or resume strategy? Retry only on transient errors (5xx, timeout) — never retry on 4xx (bad request won't fix itself). Validate the external response schema before writing to ORM — a missing field in the response must raise, not silently produce `False`. Idempotency key strategy: how do we detect "we already sent this record" to prevent duplicates on retry?
 
 **[QA]** — Happy path, validation errors, boundary conditions, multi-company/currency, access rights per group.
 Human error scenarios: double-click (action fires twice), cancel ongoing payment, re-confirm after cancel, cancel mid-wizard, delete after partial completion.
@@ -505,6 +544,22 @@ Infrastructure: 3. ...
 **Before any code: confirm all files are in CUSTOM_PATH, never inside the Odoo server.**
 
 Then read `references/coding-standards.md` before writing any code.
+
+**After writing code — self-check before delivering:**
+Run this quick pass on every file you just wrote. Fix any failure before showing the developer:
+```
+□ Every override calls super() — or has an explicit comment explaining why not
+□ Every XPath expr target verified by reading the parent view XML
+□ No hardcoded company name, record ID, integer ID, account code, or URL
+□ Every deliberate scope limit marked with # shortcut: <ceiling>, <trigger>
+□ No API credentials, tokens, or passwords in source code
+□ _sql_constraints defined for every field that must be unique across records
+□ tracking=True on key status/state fields if model inherits mail.thread
+□ No search() or browse() without limit inside a loop (N+1)
+□ Every new model has _description defined
+□ ir.model.access.csv covers every new model — no model left without access rules
+```
+Only deliver the code after all boxes pass.
 
 **Deliberate scope limits must be marked in code:**
 Any shortcut, known limitation, or deferred scope gets a comment at the exact line:
@@ -751,6 +806,16 @@ If any finding reveals a project-wide rule worth locking in:
       * `res.partner` — form has `//sheet` but address fields are inside `//group[@name='address']`
       * `account.move` (invoice) — structure differs between EE and CE; always read the actual file
     - A wrong XPath target raises `ParseError` on module install/upgrade — silent until install time
+24. `mail.thread` tracking gaps — for every model that inherits `mail.thread`:
+    - Are key state/status fields missing `tracking=True`?
+    - `tracking=True` missing on a state field means state changes never appear in the chatter
+    - No error, no warning — the chatter simply stays empty on state transitions
+    - Flag every `state`, `stage_id`, `active`, or business-critical field without `tracking=True`
+25. `_sql_constraints` for unique fields — for every field or combination that must be unique:
+    - Is there a `_sql_constraints` entry on the model?
+    - `unique=True` on a Python field definition does NOT create a DB constraint in all Odoo versions
+    - Missing `_sql_constraints` means concurrent writes (two users, one cron + one user) can create duplicates silently
+    - Pattern: `_sql_constraints = [('ref_uniq', 'unique(reference)', 'Reference must be unique')]`
 
 #### Output format
 

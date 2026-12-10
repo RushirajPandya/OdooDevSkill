@@ -36,7 +36,7 @@ Cite file:line for every claim about standard Odoo behavior.
 **Route gates — never skip:**
 - REVIEW → FIX: re-classify as FEATURE → Phase A (if scope unclear) → Phase B → then code
 - DEBUG → FIX: grep all callers first → re-classify as FEATURE → Phase B → then code
-- REVIEW: scan ALL 23 checklist items in order — do not stop early
+- REVIEW: scan ALL 25 checklist items in order — do not stop early
 
 **Shortcut rule:** every deliberate scope limit gets a code comment:
 \`# shortcut: <ceiling — what breaks above this>, <upgrade trigger — when to fix>\`
