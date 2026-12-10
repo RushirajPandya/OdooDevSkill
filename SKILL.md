@@ -322,7 +322,17 @@ If a feature or method is not found after reading the source:
 2. Try `grep -r "method_name" [ADDONS_PATH] [ENTERPRISE_PATH]` to find which file has it
 3. If still not found → say exactly: "I searched [paths checked] and could not locate [what was searched]. Do you know which module this is in?" — never guess.
 
-After reading, extract: model names, full `_inherit` chains, key fields/methods, security groups, existing report actions. Cite file:line for every claim.
+**After reading, produce this output before STEP 3 starts — the developer uses it to verify that live source was read:**
+
+```
+SOURCE READ
+─────────────────────────────────────────────
+[module]/[path]:[L-range] — [one sentence: what was found]
+[module]/[path]:[L-range] — [one sentence: what was found]
+...
+```
+
+If this list is empty or has only 1 entry for a non-trivial requirement → you have not read enough. Go back to STEP 2 and read more before proceeding.
 
 ---
 
@@ -386,6 +396,15 @@ By this point STEP 2 has already read the live source code. Each role uses both 
   - Does this add or change any database column, table, or constraint?
   - Any new Python package dependency?
   - Needs a scheduled job (ir.cron) or is it always user-triggered?
+
+[INTEGRATION] — only when work type is INTEGRATION
+  - What authentication method does the external API use? (API key / OAuth2 / Basic auth / JWT / mTLS)
+  - Direction: Odoo sends data to external (push) OR external sends data to Odoo (webhook / pull)?
+  - Sync (user waits for the API response) or async (queue / cron job / background task)?
+  - What is the rate limit on the external API? What happens on HTTP 429 or 503?
+  - When the external system is down: fail visibly to user / retry with backoff / queue silently?
+  - Is idempotency required? Can the same request be safely sent twice without side-effects?
+  - Where do API credentials live: ir.config_parameter (UI-editable) or server env variable (ops-managed)?
 ```
 
 **⛔ Stop here. Present all role questions together in one message. Do not proceed to Phase B until the developer answers.**
@@ -404,13 +423,20 @@ SCOPE:   [single company or multi / all records or filtered]
 ```
 
 ⚠️ **READ BEFORE YOU SPEAK — applies to every role:**
-Every claim about standard Odoo behavior must be backed by source code you have read in this session.
+Every claim about standard Odoo behavior must be backed by source code read in this session.
 - Before stating how a standard method works → read it at ADDONS_PATH / ENTERPRISE_PATH
 - Before stating what fields a standard model has → read the model file
 - Before stating an XPath target exists → read the view XML
 - "I believe standard Odoo does X" without reading = not allowed
 - If you haven't read it yet → read it now, then speak
-- Cite your source: `[module]/models/file.py:L42` or `[module]/views/file.xml:L18`
+
+**Required format for every finding that references standard Odoo behavior:**
+```
+Read: [module]/[file]:[lines]
+Finding: [claim or concern]
+```
+A finding without a `Read:` line means it came from memory — that finding does not get written.
+If a role cannot name what they read → write "Need to read [path] first" and read it before speaking.
 
 Then each role speaks **once** — findings and concerns based on the confirmed answers AND source code read. No generic advice. No re-asking questions already answered.
 
