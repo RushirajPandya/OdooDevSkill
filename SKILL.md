@@ -113,39 +113,76 @@ EXISTS →
   Tell the developer:
     "✓ Odoo configuration appended to your existing CLAUDE.md."
 
-STEP G — WRITE VERSION-SPECIFIC ORM PATTERNS TO CLAUDE.md
+STEP G — DETECT ACTIVE ORM APIs FROM ACTUAL SOURCE, WRITE TO CLAUDE.md
 
-After STEP F, always append (or replace if marker exists) the following section to CLAUDE.md.
-Use marker `<!-- odoo-version-patterns -->` to make it idempotent.
-Fill the correct block based on detected VERSION:
+After STEP F, probe the actual installed Odoo source (at STANDARD_PATH / the `odoo` Python package
+directory found during ON LOAD) to discover which APIs are present. Write only what you actually find.
+
+**Do not use a version-number lookup table. Read the source. Write what exists.**
+
+Run these checks (use grep or Read on the actual files):
+
+1. Command class — O2M/M2M writes
+   `grep -n "^class Command" [odoo_package]/fields.py`
+   OR  `grep -rn "class Command" [odoo_package]/fields/`
+   → Found at [file:line] → Command syntax is available
+   → Not found → tuple syntax is the correct pattern
+
+2. SQL class — parameterized raw SQL
+   `grep -rn "^class SQL" [odoo_package]/tools/`
+   → Found at [file:line] → SQL() from odoo.tools is available
+   → Not found → cr.execute("...", (val,)) is correct
+
+3. _rec_names_search — custom name search
+   `grep -n "_rec_names_search" [odoo_package]/models.py`
+   → Found at [file:line] → _rec_names_search list is available
+   → Not found → override name_search() method instead
+
+4. @odoo-module — JS module declaration
+   Read one JS file from [standard_addons_path]/web/static/src/ — look for `@odoo-module`
+   → Found → JS files MUST have `/** @odoo-module **/` as the first line or they silently do nothing
+   → Not found → JS uses older bundle manifest pattern
+
+5. _description warning
+   `grep -n "_description" [odoo_package]/models.py`
+   → Look for a warning/log message about missing _description
+   → Found → _description missing raises UserWarning on every server load
+
+Then append (or replace between markers) this section to CLAUDE.md.
+Use markers `<!-- odoo-version-patterns -->` / `<!-- end-odoo-version-patterns -->` for idempotency.
+
+Write exactly what you found — with file:line citations for each — no static lookup, no "version 19+" labels:
 
 ```
 <!-- odoo-version-patterns -->
-## Active ORM Patterns — Odoo [VERSION]
+## Active ORM Patterns — detected from installed source
 
-### O2M / M2M writes
-[VERSION 19+]  → Command.create({}) / Command.link(id) / Command.set([ids])
-                  from odoo.fields import Command
-[VERSION 16/17/18] → tuple syntax: (0,0,{}) create, (4,id) link, (6,0,[ids]) set
+O2M / M2M writes:
+  [WHAT WAS FOUND — either "Command.create({}) / Command.link(id) / Command.set([ids])
+  from odoo.fields import Command  [found: odoo/fields.py:NNN]"
+  OR "tuple syntax: (0,0,{}) create, (4,id) link, (6,0,[ids]) set
+  [Command class not found in source]"]
 
-### Raw SQL
-[VERSION 19+]  → from odoo.tools import SQL
-                  self.env.cr.execute(SQL("SELECT %s", val))
-[VERSION 16/17/18] → self.env.cr.execute("SELECT %s", (val,))
+Raw SQL:
+  [WHAT WAS FOUND — either "SQL() from odoo.tools  [found: odoo/tools/sql.py:NNN]"
+  OR "cr.execute('SELECT %s', (val,))  [SQL class not found]"]
 
-### Name search
-[VERSION 19+]  → _rec_names_search = ['name', 'ref']  (on the model class)
-[VERSION 16/17/18] → def name_search(self, name='', args=None, operator='ilike', limit=100)
+Name search:
+  [WHAT WAS FOUND — either "_rec_names_search = ['name', 'ref']  [found: odoo/models.py:NNN]"
+  OR "override name_search()  [_rec_names_search not in source]"]
 
-### Version-specific warnings (applied automatically)
-[VERSION 17+]  → _description missing on any model raises UserWarning on every server load
-[VERSION 17+]  → JS files must have /** @odoo-module **/ as the FIRST LINE or they are silently not loaded
-[VERSION 19+]  → export_string_translation=False on Char fields that are codes/refs (not user labels)
+JS modules:
+  [WHAT WAS FOUND — either "/** @odoo-module **/ required as first line of every JS file  [found in web/]"
+  OR "JS uses bundle manifest — no @odoo-module needed"]
+
+Model _description:
+  [WHAT WAS FOUND — either "_description missing raises UserWarning on load  [found in models.py:NNN]"
+  OR "_description missing is not enforced in this version"]
 <!-- end-odoo-version-patterns -->
 ```
 
-This section is what every Claude session on this project reads at startup.
-When the client upgrades Odoo versions, run /odoo-dev again — this section is rewritten with the new version's patterns automatically.
+This section is source-derived: every statement cites the file and line it was read from.
+When the client upgrades Odoo, run /odoo-dev again — STEP G re-reads the new source and rewrites this section.
 
 Then ask only:
 
