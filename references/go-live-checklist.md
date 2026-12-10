@@ -6,11 +6,11 @@ Run this before every production deployment of a NEW_MODULE or FEATURE.
 
 ## Code Quality
 
-- [ ] `ruff check` passes with zero errors
+- [ ] Linting passes with zero errors (use the tool from CLAUDE.md Active Coding Patterns — ruff or flake8)
 - [ ] No `TODO` / `FIXME` / `print()` / `_logger.debug` left in production code
 - [ ] No hardcoded company name, URL, email, or IP address in code
-- [ ] All custom models have `_description` set (missing it logs UserWarning on every load in Odoo 17+)
-- [ ] All custom JS files start with `/** @odoo-module **/` (missing = file silently not loaded)
+- [ ] All custom models have `_description` set (check CLAUDE.md Active Coding Patterns — if _description enforcement is confirmed, missing it logs UserWarning on every load)
+- [ ] All custom JS files start with `/** @odoo-module **/` if CLAUDE.md Active Coding Patterns confirms it is required (missing = file silently not loaded, no error)
 
 ## Module Structure
 

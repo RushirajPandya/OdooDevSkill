@@ -18,7 +18,7 @@ def create(self, vals_list):
     return super().create(vals_list)
 ```
 
-**Rule:** Any `create()` override without `@api.model_create_multi` is wrong in Odoo 17+.
+**Rule:** Any `create()` override without `@api.model_create_multi` is wrong if the decorator is present in this project's installed Odoo source (check CLAUDE.md Active Coding Patterns — STEP G detects this from `odoo/api.py`).
 
 ---
 
@@ -46,19 +46,24 @@ template.with_context(lang=partner.lang).send_mail(record.id)
 
 ---
 
-## Version-Specific APIs — Match to Detected VERSION
+## Version-Sensitive APIs — Detect from Installed Source, Never Guess
 
-**Rule:** Always use the API that matches the project's detected VERSION. Never use a newer API on an older codebase.
+**Rule:** Do NOT use the table below as a decision table. The table documents historical introduction points
+as reference only. What to use on the current project is determined by reading the actual installed Odoo
+source code (STEP G) and is written into this project's CLAUDE.md under "Active Coding Patterns".
 
-| API | Use from | Old pattern |
+Always read CLAUDE.md Active Coding Patterns before writing any code that touches these APIs.
+
+| API | Introduced around | Replaced |
 |---|---|---|
-| `_rec_names_search = [...]` | Odoo 19+ | `name_search()` override |
-| `from odoo.fields import Command, Domain` | Odoo 19+ | Tuple syntax: `(0,0,{})` create, `(4,id)` link, `(6,0,[ids])` set |
-| `SQL("...", val)` from `odoo.tools` | Odoo 19+ | `cr.execute("...", (val,))` |
-| `export_string_translation=False` | Odoo 19+ | No equivalent |
-| `ruff check` | Odoo 17+ | `flake8` |
+| `_rec_names_search = [...]` | Later Odoo versions | `name_search()` override |
+| `from odoo.fields import Command, Domain` | Later Odoo versions | Tuple syntax: `(0,0,{})` create, `(4,id)` link, `(6,0,[ids])` set |
+| `SQL("...", val)` from `odoo.tools` | Later Odoo versions | `cr.execute("...", (val,))` |
+| `export_string_translation=False` | Later Odoo versions | No equivalent |
+| `ruff check` | Later Odoo versions | `flake8` |
 
-For VERSION 16/17/18: tuple syntax and `name_search()` are correct — do not flag them in REVIEW.
+The "Introduced around" column is intentionally vague — the installed source is the authority, not this table.
+If STEP G has not been run on this project, run /odoo-dev to populate CLAUDE.md Active Coding Patterns first.
 
 ---
 
@@ -352,9 +357,9 @@ def _post_process(self): ...
 
 | Wrong | Correct |
 |---|---|
-| `self.env.cr.execute("SELECT %s" % val)` | `SQL("SELECT %s", val)` *(Odoo 19+ only — use `cr.execute("...", (val,))` on 16–18)* |
-| `import jQuery` / `$('#id')` in JS | OWL 2: `useRef`, `useService`, `useState` |
-| `fields.Char(translate=True)` on code/ref fields | `fields.Char(export_string_translation=False)` *(Odoo 19+ only)* |
+| `self.env.cr.execute("SELECT %s" % val)` | `SQL("SELECT %s", val)` if available, else `cr.execute("...", (val,))` — check CLAUDE.md Active Coding Patterns |
+| `import jQuery` / `$('#id')` in JS | OWL 2: `useRef`, `useService`, `useState` (if @odoo-module is required per CLAUDE.md) |
+| `fields.Char(translate=True)` on code/ref fields | `fields.Char(export_string_translation=False)` if available — check CLAUDE.md Active Coding Patterns |
 | `@api.constrains` for unique/DB checks | `_sql_constraints` |
 | `sudo()` with no comment | `sudo()  # reason: portal user needs partner read` |
 | `self.env['model'].search([])` inside a loop | Batch fetch once before the loop |

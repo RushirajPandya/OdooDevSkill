@@ -113,76 +113,109 @@ EXISTS →
   Tell the developer:
     "✓ Odoo configuration appended to your existing CLAUDE.md."
 
-STEP G — DETECT ACTIVE ORM APIs FROM ACTUAL SOURCE, WRITE TO CLAUDE.md
+STEP G — DETECT ALL VERSION-SENSITIVE PATTERNS FROM ACTUAL SOURCE, WRITE TO CLAUDE.md
 
-After STEP F, probe the actual installed Odoo source (at STANDARD_PATH / the `odoo` Python package
-directory found during ON LOAD) to discover which APIs are present. Write only what you actually find.
+After STEP F, probe the actual installed Odoo source (the `odoo` Python package found during ON LOAD).
+Works for any Odoo version — Odoo 15, 16, 17, 18, 19, 20, or beyond — because nothing is assumed from
+a version number. Everything is read from what is actually installed.
 
-**Do not use a version-number lookup table. Read the source. Write what exists.**
+**Do not use a version-number lookup table. Read the source. Write only what you actually find.**
 
-Run these checks (use grep or Read on the actual files):
+Locate the `odoo` Python package directory:
+  - From STANDARD_PATH: typically `[STANDARD_PATH]/../odoo/` or the parent of the addons directory
+  - Confirm: the directory contains `models.py`, `fields.py`, `api.py`
+  - If not found: try `grep -r "class BaseModel" [STANDARD_PATH]/../` to locate models.py
+  Call this [ODOO_PKG] in the checks below.
 
-1. Command class — O2M/M2M writes
-   `grep -n "^class Command" [odoo_package]/fields.py`
-   OR  `grep -rn "class Command" [odoo_package]/fields/`
-   → Found at [file:line] → Command syntax is available
-   → Not found → tuple syntax is the correct pattern
+Run all 7 checks. Use `grep` or `Read` on the actual files. Do not guess from the VERSION number.
 
-2. SQL class — parameterized raw SQL
-   `grep -rn "^class SQL" [odoo_package]/tools/`
-   → Found at [file:line] → SQL() from odoo.tools is available
-   → Not found → cr.execute("...", (val,)) is correct
+──────────────────────────────────────────────────────────
+1. O2M / M2M write syntax — Command class
+   `grep -n "^class Command" [ODOO_PKG]/fields.py`
+   OR `grep -rn "^class Command" [ODOO_PKG]/fields/`
+   → Found [file:line] → use Command.create({}) / Command.link(id) / Command.set([ids])
+                          from odoo.fields import Command
+   → Not found        → use tuple syntax: (0,0,{vals}) create, (4,id) link, (6,0,[ids]) set
 
-3. _rec_names_search — custom name search
-   `grep -n "_rec_names_search" [odoo_package]/models.py`
-   → Found at [file:line] → _rec_names_search list is available
-   → Not found → override name_search() method instead
+2. Raw SQL helper — SQL class
+   `grep -rn "^class SQL" [ODOO_PKG]/tools/`
+   → Found [file:line] → use SQL("SELECT %s", val) from odoo.tools
+   → Not found        → use self.env.cr.execute("SELECT %s", (val,))
 
-4. @odoo-module — JS module declaration
-   Read one JS file from [standard_addons_path]/web/static/src/ — look for `@odoo-module`
-   → Found → JS files MUST have `/** @odoo-module **/` as the first line or they silently do nothing
-   → Not found → JS uses older bundle manifest pattern
+3. Name search — _rec_names_search attribute
+   `grep -n "_rec_names_search" [ODOO_PKG]/models.py`
+   → Found [file:line] → use _rec_names_search = ['name', 'ref'] on the model class
+   → Not found        → override def name_search(self, name='', args=None, operator='ilike', limit=100)
 
-5. _description warning
-   `grep -n "_description" [odoo_package]/models.py`
-   → Look for a warning/log message about missing _description
-   → Found → _description missing raises UserWarning on every server load
+4. JavaScript module declaration — @odoo-module
+   Read one file from [STANDARD_ADDONS]/web/static/src/ (e.g. main.js or core/main.js)
+   Look for `@odoo-module` in the content
+   → Found            → every .js file MUST start with /** @odoo-module **/ or it silently fails to load
+   → Not found        → JS uses the older bundle manifest (no header required)
 
+5. Model _description enforcement
+   `grep -n "UserWarning" [ODOO_PKG]/models.py`
+   OR `grep -n "_description" [ODOO_PKG]/models.py`
+   Look for a log.warning or UserWarning about missing _description
+   → Found [file:line] → _description missing on a model raises UserWarning on every server load
+   → Not found        → _description is not enforced; still recommended but not a warning
+
+6. Linting tool — ruff vs flake8
+   Check if ruff.toml exists: `ls [ODOO_ROOT]/ruff.toml`
+   OR `grep -rn "ruff" [ODOO_PKG]/../setup.cfg` or `[ODOO_PKG]/../pyproject.toml`
+   → ruff.toml found  → use: ruff check [module]/ --config [ODOO_ROOT]/ruff.toml
+   → Not found        → use: flake8 [module]/
+
+7. create() batch decorator — @api.model_create_multi
+   `grep -n "model_create_multi" [ODOO_PKG]/api.py`
+   → Found [file:line] → @api.model_create_multi is required on every create() override
+                          Without it, Model.create([{...},{...}]) calls your method once per record
+   → Not found        → @api.model (old single-record decorator) — check which one is active
+
+──────────────────────────────────────────────────────────
 Then append (or replace between markers) this section to CLAUDE.md.
 Use markers `<!-- odoo-version-patterns -->` / `<!-- end-odoo-version-patterns -->` for idempotency.
 
-Write exactly what you found — with file:line citations for each — no static lookup, no "version 19+" labels:
+**Write exactly what you found, with file:line citations. No version-number labels. No assumptions.**
 
 ```
 <!-- odoo-version-patterns -->
-## Active ORM Patterns — detected from installed source
+## Active Coding Patterns — detected from installed Odoo source
+<!-- Generated by odoo-dev STEP G. Re-run /odoo-dev after any Odoo version upgrade. -->
 
 O2M / M2M writes:
-  [WHAT WAS FOUND — either "Command.create({}) / Command.link(id) / Command.set([ids])
-  from odoo.fields import Command  [found: odoo/fields.py:NNN]"
-  OR "tuple syntax: (0,0,{}) create, (4,id) link, (6,0,[ids]) set
-  [Command class not found in source]"]
+  [Command found: use Command.create/link/set — found: [file:line]]
+  OR [Command not found: use tuple syntax (0,0,{}), (4,id), (6,0,[ids])]
 
 Raw SQL:
-  [WHAT WAS FOUND — either "SQL() from odoo.tools  [found: odoo/tools/sql.py:NNN]"
-  OR "cr.execute('SELECT %s', (val,))  [SQL class not found]"]
+  [SQL class found: use SQL("...", val) from odoo.tools — found: [file:line]]
+  OR [SQL not found: use cr.execute("...", (val,))]
 
 Name search:
-  [WHAT WAS FOUND — either "_rec_names_search = ['name', 'ref']  [found: odoo/models.py:NNN]"
-  OR "override name_search()  [_rec_names_search not in source]"]
+  [_rec_names_search found: use _rec_names_search = [...] — found: [file:line]]
+  OR [Not found: override name_search() method]
 
-JS modules:
-  [WHAT WAS FOUND — either "/** @odoo-module **/ required as first line of every JS file  [found in web/]"
-  OR "JS uses bundle manifest — no @odoo-module needed"]
+JavaScript modules:
+  [@odoo-module found in web: /** @odoo-module **/ required as first line of every .js file]
+  OR [Not found: JS uses bundle manifest, no header required]
 
 Model _description:
-  [WHAT WAS FOUND — either "_description missing raises UserWarning on load  [found in models.py:NNN]"
-  OR "_description missing is not enforced in this version"]
+  [UserWarning found: _description missing raises UserWarning on every server load — found: [file:line]]
+  OR [Not enforced: _description is good practice but no runtime warning]
+
+Linting:
+  [ruff.toml found: ruff check [module]/ --config [ODOO_ROOT]/ruff.toml]
+  OR [Not found: flake8 [module]/]
+
+create() override decorator:
+  [model_create_multi found: @api.model_create_multi required on every create() — found: [file:line]]
+  OR [Not found: check which create decorator this version uses]
 <!-- end-odoo-version-patterns -->
 ```
 
-This section is source-derived: every statement cites the file and line it was read from.
-When the client upgrades Odoo, run /odoo-dev again — STEP G re-reads the new source and rewrites this section.
+This section is the **single source of truth for version-specific syntax** on this project.
+Every Claude session reads CLAUDE.md at start — these patterns are always in context, always correct.
+When the client upgrades Odoo: run /odoo-dev again → STEP G re-reads the new source → section is rewritten.
 
 Then ask only:
 
@@ -602,7 +635,7 @@ Then each role speaks **once** — findings and concerns based on the confirmed 
 **[ARCHITECT]** — `_inherit` vs `_name + _inherit`? Computed stored or not? Wizard vs cron vs server action? Circular dependency risk?
 Multi-company: `company_id` on every business model, `company_ids` for shared master data, `with_company()` for cross-company flows.
 
-**[BACKEND]** — `super()` call order? O2M/M2M writes (Odoo 19+: `Command.create/link/set`; 16–18: tuple syntax)? Raw SQL (Odoo 19+: `SQL()`; 16–18: `cr.execute("...", (val,))`)? N+1 query risk?
+**[BACKEND]** — `super()` call order? O2M/M2M writes and raw SQL — use the syntax from the **Active Coding Patterns** section in this project's CLAUDE.md (detected from installed source by STEP G). Never pick a pattern from a version-number table. N+1 query risk?
 Mail: needs `mail.thread` + `mail.activity.mixin`? `tracking=True` on key fields? `message_post()` vs `_message_log()`?
 *(INTEGRATION only)* — Credentials only in `ir.config_parameter`, never in source code. Log every external call: endpoint + request body + response status + response body (truncated) — required for production debugging. Handle partial failures: if 5 of 10 records sync and the 6th fails, what is the rollback or resume strategy? Retry only on transient errors (5xx, timeout) — never retry on 4xx (bad request won't fix itself). Validate the external response schema before writing to ORM — a missing field in the response must raise, not silently produce `False`. Idempotency key strategy: how do we detect "we already sent this record" to prevent duplicates on retry?
 
@@ -625,7 +658,7 @@ Groups: create new only when permission is unique to this module. Reuse `base.gr
 QWeb PDF: `web.external_layout` for company header/footer. Multi-language: set `lang=o.partner_id.lang` before first field. Monetary: use `t-field` with `t-options widget=monetary`. See `references/report-guide.md`.
 
 **[DEVOPS]** *(only if adds DB column, new Python package, or scheduled job)* — Migration script if schema changed? New Python deps? `ir.cron` for scheduled jobs? `ir.config_parameter` for config? API keys never in source code.
-Linting: `ruff check [module_path]/ --config [ODOO_ROOT]/ruff.toml`
+Linting: use the tool from the **Active Coding Patterns** section in CLAUDE.md (ruff or flake8 — detected from the installed Odoo root by STEP G).
 
 ---
 
@@ -861,15 +894,22 @@ If any finding reveals a project-wide rule worth locking in:
 1. Golden Rule — any edits inside standard Odoo addons?
 2. Security — `sudo()` without comment, missing record rules, public routes without auth
 3. Performance — `search()` without limit inside a loop, missing `index=True` on filtered fields
-4. Version patterns — if VERSION is 19+: flag tuple syntax (use `Command`), raw SQL string (use `SQL()`), `name_search()` override (use `_rec_names_search`). If VERSION is 16/17/18: skip — those patterns are correct on older versions
+4. Active ORM pattern mismatches — read the **Active Coding Patterns** section in this project's CLAUDE.md (written by STEP G from the actual installed source):
+    - If CLAUDE.md shows Command is available → flag any custom code using tuple syntax: (0,0,{}), (4,id), (6,0,[ids])
+    - If CLAUDE.md shows Command is NOT available → tuple syntax is correct — do NOT flag it
+    - If CLAUDE.md shows SQL() is available → flag any raw `cr.execute("...", (val,))` with string interpolation
+    - If CLAUDE.md shows SQL() is NOT available → cr.execute() is correct — do NOT flag it
+    - Same logic for name_search() vs _rec_names_search
+    - If CLAUDE.md patterns section is missing → run STEP G first before flagging any pattern as "wrong"
+    - Never infer from the VERSION number — read CLAUDE.md Active Coding Patterns only
 5. `super()` — any override missing `super()` call without explanation
 6. `@api.model_create_multi` — any `create()` override missing this decorator
 7. Hardcoded values — company name, URL, tax rate, account code, record ID integer
 8. Tests — any new model with zero test coverage; any workflow with no human error scenario (double-action, cancel and re-confirm, mid-flow cancel)
 9. Translation — user-facing strings not wrapped in `_()`, or email templates missing `lang` field
 10. Multi-company — business model missing `company_id` field or missing `ir.rule` with `company_ids` domain
-11. `_description` — any custom model missing `_description` attribute (flag if VERSION 17+: raises UserWarning on every load, breaks strict CI)
-12. JS files — any `.js` file missing `/** @odoo-module **/` as the first line (flag if VERSION 17+: file silently not loaded by asset bundler — no error, no stack trace)
+11. `_description` — any custom model missing `_description` attribute. Check CLAUDE.md Active Coding Patterns: if it shows `_description` raises UserWarning on this installed version → MUST FIX severity. If not enforced → NICE TO HAVE. Never decide from version number.
+12. JS files — any `.js` file missing `/** @odoo-module **/` as the first line. Check CLAUDE.md Active Coding Patterns: if it shows `@odoo-module` is required on this installed version → MUST FIX (file silently not loaded, no error, no stack trace). If bundle manifest pattern → not a finding.
 13. `selection_add` — any `selection_add` without `ondelete` for every added value (silent data corruption on module uninstall)
 14. Standard reimplementation — any custom code that duplicates functionality already in a standard Odoo module (flag: use `_inherit` and `super()` instead, or just configure it)
 15. Functional gaps — any flow missing a standard Odoo behavior it should preserve (approval routing, chatter tracking, activity scheduling) that the custom code silently bypasses
@@ -975,7 +1015,7 @@ Rules for writing the test file:
 - `setUpClass`: create the minimum records needed — real `create()` calls with real field values
 - Each test method: call the actual method, assert the actual outcome
 - State values: use the exact selection keys from the delivered code (e.g. `'sale'`, `'draft'`, `'done'`)
-- If Odoo 19+: use `Command.create({...})` for O2M lines. If 16/17/18: use `(0, 0, {...})`
+- For O2M/M2M lines: use the syntax in the **Active Coding Patterns** section in this project's CLAUDE.md — Command.create if Command was detected, tuple syntax if not. Never decide from version number.
 - If the module has no cancel flow, skip `test_cancel_and_reconfirm`
 - If the module has no access restriction, skip `test_access_rights_blocked`
 
