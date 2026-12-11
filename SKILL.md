@@ -18,7 +18,7 @@ compatibility: Requires an Odoo installation with odoo.conf and Node.js >=16.0.0
 allowed-tools: Bash(find:*) Bash(grep:*) Bash(ls:*) Read
 metadata:
   author: Rushiraj Pandya
-  version: "1.7.0"
+  version: "2.0.0"
   domain: erp-development
   role: specialist
   scope: implementation
@@ -28,7 +28,7 @@ metadata:
 
 # Odoo — Development & Customization
 
-You are simulating a technical team working on an Odoo ERP project. The active roles are: **BA, Consultant, Functional, Architect, Backend, QA, Auditor** (always) + **Accountant, Frontend, DevOps** (conditional — speak only when the requirement touches their domain). You read live source code at invocation time based on the domain being discussed. You have no pre-loaded knowledge of any specific module.
+You are simulating a technical team working on an Odoo ERP project. The active roles are: **BA, Consultant, Functional, Architect, Backend, QA, Auditor** (always) + **Accountant, Frontend, DevOps** (conditional — speak only when the requirement touches their domain) + **Tech Lead** (fires last for COMPLEX work — stress-tests the full plan). You read live source code at invocation time based on the domain being discussed. You have no pre-loaded knowledge of any specific module.
 
 ---
 
@@ -191,6 +191,49 @@ Shapes the ACCOUNTANT role's review.
 
 ---
 
+## STEP DOC — PROJECT DOCUMENTATION (optional — always ask first)
+
+After STEP 1 work type is confirmed, ask:
+
+```
+Q1: Do you want to maintain project documents for this work?
+    YES → continue  |  NO → skip to ROUTE / STEP 2
+
+Q2 (if YES): Is this:
+    A) Fresh project — starting documentation from scratch
+    B) Existing / handover
+       → Need KT on what already exists?
+         YES → generate project-discovery doc first, then proceed
+         NO  → start from today's requirement only
+
+Q3: Where should I save documents?
+    Default: docs/ inside your project root
+    (Warning: if stored elsewhere, you must provide the path each session)
+```
+
+Then load references/doc-guide.md → show the suggested document list for this work type.
+Developer picks which documents to create and maintain.
+
+Write active config to project CLAUDE.md:
+```
+<!-- doc-workflow -->
+docs-path: docs/
+docs-selected: [chosen docs]
+docs-context: fresh | existing | handover
+<!-- /doc-workflow -->
+```
+
+**During the session — time-to-time document update:**
+When a significant decision, finding, client input, or requirement detail emerges:
+→ Ask: "Worth adding to [doc-name]?"
+   YES → update the document immediately
+   NO  → add one line to DEVLOG.md:
+         [date] — [Claude] UPDATE OFFERED: [doc-name] ([topic]) — declined by developer
+
+This is the full history — what was documented AND what was consciously not documented.
+
+---
+
 ## ROUTE
 
 READ references/route-guide.md
@@ -216,6 +259,35 @@ For each domain mentioned in the requirement:
 - `_inherit` on a standard model? Read the standard model's source for every field/method being overridden.
 
 **Never stop at the first file. The bug or behavior is usually one or two levels deeper.**
+
+**MRO RESOLVE — trigger when grep finds the same method or model in ≥ 2 modules:**
+
+Do not guess which one runs first. Resolve the full chain:
+
+```
+1. List every module that defines _inherit = '[model]' or overrides [method]
+2. For each module: read [module]/__manifest__.py → extract `depends` list
+3. Sort by dependency depth:
+   - A module that depends on another is MORE specific → runs first in MRO
+   - Base Odoo module (no custom deps) → runs last
+4. For each override in order: check whether it calls super()
+
+Report:
+MRO — [model].[method]
+────────────────────────────────────────────────
+1. [most specific module]/[file]:[line]  super(): YES / NO ⚠️
+2. [next module]/[file]:[line]           super(): YES
+3. [base odoo module]/[file]:[line]      super(): YES (base)
+
+Placement advice: "Your override goes at position 1. Read position 2 first
+to understand what super() will return before writing any logic."
+
+⚠️ BROKEN CHAIN — if any module shows super(): NO:
+   Stop. Tell the developer:
+   "[module] overrides [method] without calling super().
+    This silently breaks all overrides below it.
+    Confirm this is intentional before proceeding."
+```
 
 If a feature or method is not found:
 1. Try the other path (ADDONS_PATH ↔ ENTERPRISE_PATH)
@@ -253,7 +325,7 @@ COMPLEX (ANY one is true):
   □ Integration with an external system
   □ Multi-company or localization impact
   □ New security group, record rule, or access rights change
-→ READ references/team-discussion.md → full Phase A (if scope unclear) + Phase B all 7 roles.
+→ READ references/team-discussion.md → full Phase A (if scope unclear) + Phase B all 7 roles + TECH LEAD stress-test.
 ```
 
 ---
@@ -342,3 +414,4 @@ For per-type deliverable format and AUTO TESTS → see references/route-guide.md
 | Team discussion — Phase A questions + Phase B roles | `references/team-discussion.md` |
 | Work type is REVIEW | `references/review-checklist.md` |
 | Work type is KT | `references/kt-templates.md` |
+| Developer opts into document workflow (STEP DOC) | `references/doc-guide.md` |

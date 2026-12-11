@@ -1,5 +1,107 @@
 # Changelog
 
+## [2.0.0] — 2026-12-11
+
+### Added — Project documentation workflow + Tech Lead Odoo senior review
+
+**STEP DOC — optional document workflow (developer opts in)**
+- Fires after STEP 1 (work type confirmed), before STEP 2
+- Three questions: do you want docs? fresh or existing/handover? where to save?
+- For handover: asks if developer needs KT on existing modules or starts from today
+- Shows suggested document set by work type (from references/doc-guide.md)
+- Stores active config in project CLAUDE.md under `<!-- doc-workflow -->` block
+- Future sessions auto-detect and load docs from that block
+
+**Document update protocol (throughout session)**
+- When significant decision/finding emerges: skill asks "worth adding to [doc-name]?"
+- YES → update document immediately
+- NO → logs one line in DEVLOG.md: "[date] — [Claude] UPDATE OFFERED: [doc] ([topic]) — declined"
+- Full history in DEVLOG: what was documented AND what was consciously not documented
+
+**DEVLOG.md — project memory**
+- Simple dated log: date + who + action + what
+- Who identifiers: [Claude], [Developer name], [Client via Developer], [Tech Lead]
+- Captures: BUILT, TESTED, DECIDED, LOCKED, WAITING, RISK ACCEPTED, UPDATE OFFERED/DECLINED
+- Tech Lead issues + developer decisions logged after Phase B
+
+**references/doc-guide.md — new reference file**
+- Document selection matrix by work type (minimum viable set)
+- CLAUDE.md storage format for doc-workflow config
+- Document update protocol
+- DEVLOG format with examples
+- Templates: req.md, tech_spec.md, flow.md, test.md, api.md, security.md, migration.md, decisions.md, DEVLOG.md
+- 30th reference file (was 29)
+
+**Tech Lead — updated framing + Odoo senior review (PART 2)**
+- Removed PLAN APPROVED / PLAN BLOCKED (Tech Lead raises, developer decides)
+- New ending: CLEAR (no issues) or ISSUES FOUND (developer's call on each)
+- Added PART 2 — Odoo senior review (fires after generic stress-test):
+  - Business flow alignment: works with Odoo state machine or fights it?
+  - Framework first: native mechanism (server action, ir.rule, ir.cron) vs custom code?
+  - Module interaction risk: other installed modules touching same model/method?
+  - Upgrade risk: version-specific APIs that break on next version?
+  - Pattern match: approach matches Active Coding Patterns in this installation?
+- After developer decides on each issue: Claude logs decisions in DEVLOG.md if doc-workflow active
+
+**Hook update**
+- Added DOC-WORKFLOW reminder: "if <!-- doc-workflow --> in CLAUDE.md, time-to-time ask to update selected docs; log declines in DEVLOG"
+- Updated COMPLEX description: "TECH LEAD (PART 1+2)" instead of "stress-test"
+
+### Tests
+- Updated Test 18: now checks CLEAR/ISSUES FOUND + Business flow alignment + Framework first
+- Added Test 19: doc-guide.md exists with DEVLOG, doc-workflow, UPDATE OFFERED
+- Added Test 20: SKILL.md STEP DOC section with Q1/Q2/Q3 and doc update protocol
+- Added Test 21: hook contains DOC-WORKFLOW reminder line
+- Updated Test 9: 30 reference files (added doc-guide.md)
+- 21 tests total
+
+### Version
+- Bumped to 2.0.0 across SKILL.md, package.json, agent.yaml
+
+---
+
+## [1.9.0] — 2026-12-11
+
+### Added — Tech Lead stress-test role in Phase B
+
+**[TECH LEAD] — 8th Phase B role, fires last for COMPLEX work only**
+- Reads all 7 role findings and attacks the plan adversarially
+- Checks: silent failure scenario, scale at 10x volume, concurrency (two users simultaneously), role finding contradictions, simpler alternative, handover risk, most likely production incident in 30 days
+- Must end with either `PLAN APPROVED` or `PLAN BLOCKED — [fatal flaw]`
+- If PLAN BLOCKED: hard stop, no STEP 4, developer must revise approach before proceeding
+- Not a domain role — its only job is to find the fatal flaw before any code is written
+- Updated SKILL.md roles intro and STEP 3 COMPLEX description
+- Updated UserPromptSubmit hook reminder to reference Tech Lead
+
+### Version
+- Bumped to 1.9.0 across SKILL.md, package.json, agent.yaml
+
+---
+
+## [1.8.0] — 2026-12-11
+
+### Added — MRO RESOLVE in STEP 2
+
+**MRO RESOLVE — full override chain resolution (better than symbol tracer)**
+- Triggers automatically in STEP 2 when grep finds the same method or model in ≥ 2 modules
+- Reads each module's `__manifest__.py` to build the actual dependency order
+- Reports the full override chain in MRO order (most specific → base), not just which one runs first
+- Checks every override for `super()` call — flags broken chains before any code is written
+- Gives placement advice: "your override goes at position X, read position X+1 first"
+- Hard stop if any module in the chain is missing `super()` — reports to developer before proceeding
+- No new tool needed — integrated into the natural STEP 2 read-deeper flow
+
+**Why better than a standalone symbol tracer:**
+- Shows the full chain, not just the top
+- Detects broken `super()` chains — the most common silent bug in Odoo customisation
+- Gives placement advice, not just identification
+- Requires only reading `__manifest__.py` files — no external tool dependency
+
+### Version
+- Bumped to 1.8.0 across SKILL.md, package.json, agent.yaml
+
+---
+
 ## [1.7.0] — 2026-12-11
 
 ### Changed — time and token optimisation

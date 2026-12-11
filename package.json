@@ -1,6 +1,6 @@
 {
   "name": "odoo-dev-skill",
-  "version": "1.7.0",
+  "version": "2.0.0",
   "description": "Claude Code skill for Odoo ERP development",
   "scripts": {
     "test": "bash tests/run-tests.sh",

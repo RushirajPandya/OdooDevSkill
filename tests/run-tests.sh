@@ -118,7 +118,7 @@ else
   fail "$T — inject=$HAS_INJECT pretool=$HAS_PRETOOL paths=$HAS_PATHS"
 fi
 
-# ── Test 9: all 29 reference files exist ─────────────────────────────────────
+# ── Test 9: all 30 reference files exist ─────────────────────────────────────
 T="all required reference files exist in references/"
 REQUIRED=(
   coding-standards-index.md coding-standards-orm.md coding-standards-fields.md
@@ -128,7 +128,7 @@ REQUIRED=(
   testing-guide.md report-guide.md claude-md-template.md setup-steps.md
   step-g-phase1.md step-g-phase2.md scan-orm.md scan-views.md scan-js.md
   scan-mail-groups.md scan-tools.md scan-patterns.md route-guide.md
-  team-discussion.md review-checklist.md kt-templates.md
+  team-discussion.md review-checklist.md kt-templates.md doc-guide.md
 )
 MISSING=0
 for f in "${REQUIRED[@]}"; do
@@ -224,6 +224,55 @@ if echo "$OUTPUT" | grep -q "EXIT:1"; then
   pass "$T"
 else
   fail "$T — hook did not block (output: $OUTPUT)"
+fi
+
+# ── Test 17: SKILL.md contains MRO RESOLVE section ───────────────────────────
+T="SKILL.md contains MRO RESOLVE section with super() chain check"
+if grep -q "MRO RESOLVE" "$SKILL_DIR/SKILL.md" && grep -q "super(): NO" "$SKILL_DIR/SKILL.md" && grep -q "BROKEN CHAIN" "$SKILL_DIR/SKILL.md"; then
+  pass "$T"
+else
+  fail "$T — MRO RESOLVE section missing or incomplete in SKILL.md"
+fi
+
+# ── Test 18: team-discussion.md contains TECH LEAD with CLEAR/ISSUES FOUND ───
+T="team-discussion.md contains TECH LEAD role with CLEAR/ISSUES FOUND verdict and Odoo senior checks"
+if grep -q "TECH LEAD" "$SKILL_DIR/references/team-discussion.md" && \
+   grep -q "CLEAR" "$SKILL_DIR/references/team-discussion.md" && \
+   grep -q "ISSUES FOUND" "$SKILL_DIR/references/team-discussion.md" && \
+   grep -q "Business flow alignment" "$SKILL_DIR/references/team-discussion.md" && \
+   grep -q "Framework first" "$SKILL_DIR/references/team-discussion.md"; then
+  pass "$T"
+else
+  fail "$T — TECH LEAD section missing or incomplete in team-discussion.md"
+fi
+
+# ── Test 19: doc-guide.md exists with required sections ───────────────────────
+T="references/doc-guide.md exists with DEVLOG format and document templates"
+if [ -f "$SKILL_DIR/references/doc-guide.md" ] && \
+   grep -q "DEVLOG" "$SKILL_DIR/references/doc-guide.md" && \
+   grep -q "doc-workflow" "$SKILL_DIR/references/doc-guide.md" && \
+   grep -q "UPDATE OFFERED" "$SKILL_DIR/references/doc-guide.md"; then
+  pass "$T"
+else
+  fail "$T — doc-guide.md missing or incomplete"
+fi
+
+# ── Test 20: SKILL.md contains STEP DOC section ───────────────────────────────
+T="SKILL.md contains STEP DOC with Q1/Q2/Q3 questions and doc update protocol"
+if grep -q "STEP DOC" "$SKILL_DIR/SKILL.md" && \
+   grep -q "doc-workflow" "$SKILL_DIR/SKILL.md" && \
+   grep -q "UPDATE OFFERED" "$SKILL_DIR/SKILL.md"; then
+  pass "$T"
+else
+  fail "$T — STEP DOC section missing or incomplete in SKILL.md"
+fi
+
+# ── Test 21: hook contains DOC-WORKFLOW reminder ──────────────────────────────
+T="odoo-dev-inject.js contains DOC-WORKFLOW reminder line"
+if grep -q "DOC-WORKFLOW" "$SKILL_DIR/hooks/odoo-dev-inject.js"; then
+  pass "$T"
+else
+  fail "$T — DOC-WORKFLOW reminder missing from hook"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────────
