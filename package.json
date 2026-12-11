@@ -1,0 +1,16 @@
+{
+  "name": "odoo-dev-skill",
+  "version": "1.7.0",
+  "description": "Claude Code skill for Odoo ERP development",
+  "scripts": {
+    "test": "bash tests/run-tests.sh",
+    "install-skill": "node scripts/install.js",
+    "uninstall-skill": "node scripts/uninstall.js"
+  },
+  "engines": {
+    "node": ">=16.0.0"
+  },
+  "repository": "https://github.com/RushirajPandya/OdooDevSkill",
+  "license": "MIT",
+  "author": "Rushiraj Pandya"
+}

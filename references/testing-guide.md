@@ -6,20 +6,30 @@ For writing and running unit tests on custom Odoo modules. Read when QA role req
 
 ## Test Class — Which to Use
 
-| Scenario | Class |
-|---|---|
-| Model method, compute, constrains, onchange | `TransactionCase` |
-| Multi-step workflow (confirm → invoice → pay) | `TransactionCase` |
-| HTTP routes / controllers / JSON endpoints | `HttpCase` |
-| JavaScript browser tour | `HttpCase` with `self.start_tour()` |
+**Read CLAUDE.md Active Coding Patterns "Test classes" before writing any test.**
+SCAN 9f detects the actual class names available in `tests/common.py` on this installation. Class names and availability change between Odoo versions — never assume.
 
-`TransactionCase` rolls back every test method in its own transaction — no test pollutes another. Use it for 95% of tests.
+Typical mapping (verify class names in CLAUDE.md):
+
+| Scenario | Class (verify name in CLAUDE.md) |
+|---|---|
+| Model method, compute, constrains, onchange | `TransactionCase` (or equivalent) |
+| Multi-step workflow (confirm → invoice → pay) | `TransactionCase` |
+| HTTP routes / controllers / JSON endpoints | `HttpCase` (check CLAUDE.md) |
+| JavaScript browser tour | `HttpCase` with `self.start_tour()` (check CLAUDE.md) |
+
+The main base class rolls back every test method in its own transaction — no test pollutes another. Use it for 95% of tests.
+
+Also check CLAUDE.md "Test Form helper" — SCAN 9f detects if `Form` is available on this installation.
 
 ---
 
 ## `@tagged` — When and Which Tags
 
+**Check CLAUDE.md "Test tags" — SCAN 9f confirms if `tagged()` is available.**
+
 ```python
+# Import path and class name: verify in CLAUDE.md "Test classes"
 from odoo.tests.common import TransactionCase
 from odoo.tests import tagged
 

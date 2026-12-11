@@ -1,0 +1,32 @@
+spec_version: "0.1.0"
+name: odoo-dev
+version: "1.7.0"
+author: Rushiraj Pandya
+license: MIT
+description: >
+  Odoo ERP development skill. Simulates a 10-role technical team that reads
+  live installed Odoo source at session start. Never answers from memory.
+  Covers NEW_MODULE, FEATURE, INTEGRATION, DB_OPS, MIGRATION, UPGRADE,
+  PERFORMANCE, REVIEW, DEBUG, and KT work types.
+repository: https://github.com/RushirajPandya/OdooDevSkill
+model:
+  preferred: claude-opus-5-5
+  fallback:
+    - claude-sonnet-5-5
+    - claude-haiku-5-5
+compatibility:
+  requires:
+    - odoo_conf: true
+    - node: ">=16.0.0"
+skills:
+  - odoo-dev
+hooks:
+  UserPromptSubmit:
+    - matcher: ""
+      command: "node hooks/odoo-dev-inject.js"
+  PreToolUse:
+    - matcher: "Write|Edit|Bash"
+      command: "node hooks/odoo-pretooluse.js"
+install:
+  script: "node scripts/install.js"
+  uninstall: "node scripts/uninstall.js"

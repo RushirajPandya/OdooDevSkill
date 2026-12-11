@@ -10,8 +10,9 @@ const PROJECT_DIR = process.argv[2]
   ? path.resolve(process.argv[2])
   : process.cwd();
 
-const SETTINGS_PATH = path.join(PROJECT_DIR, '.claude', 'settings.json');
-const CLAUDE_MD_PATH = path.join(PROJECT_DIR, 'CLAUDE.md');
+const SETTINGS_PATH    = path.join(PROJECT_DIR, '.claude', 'settings.json');
+const CLAUDE_MD_PATH   = path.join(PROJECT_DIR, 'CLAUDE.md');
+const PROTECTED_PATHS  = path.join(PROJECT_DIR, '.claude', 'odoo-protected-paths.json');
 
 const MARKER_START = '<!-- odoo-dev-start -->';
 const MARKER_END = '<!-- odoo-dev-end -->';
@@ -31,29 +32,49 @@ if (!fs.existsSync(SETTINGS_PATH)) {
     process.exit(1);
   }
 
+  let hookChanged = false;
   if (settings.hooks?.UserPromptSubmit) {
     const before = settings.hooks.UserPromptSubmit.length;
     settings.hooks.UserPromptSubmit = settings.hooks.UserPromptSubmit.filter(
-      entry => !JSON.stringify(entry).includes('odoo-dev-inject')
+      e => !JSON.stringify(e).includes('odoo-dev-inject')
     );
     if (settings.hooks.UserPromptSubmit.length !== before) {
       if (settings.hooks.UserPromptSubmit.length === 0) delete settings.hooks.UserPromptSubmit;
-      if (Object.keys(settings.hooks).length === 0) delete settings.hooks;
-      fs.writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2) + '\n');
-      console.log(`[1/2] Hook removed    → ${SETTINGS_PATH}`);
-      changed = true;
-    } else {
-      console.log('[1/2] No odoo-dev hook found in settings.json — skipping.');
+      hookChanged = true;
     }
+  }
+  if (settings.hooks?.PreToolUse) {
+    const before = settings.hooks.PreToolUse.length;
+    settings.hooks.PreToolUse = settings.hooks.PreToolUse.filter(
+      e => !JSON.stringify(e).includes('odoo-pretooluse')
+    );
+    if (settings.hooks.PreToolUse.length !== before) {
+      if (settings.hooks.PreToolUse.length === 0) delete settings.hooks.PreToolUse;
+      hookChanged = true;
+    }
+  }
+  if (hookChanged) {
+    if (settings.hooks && Object.keys(settings.hooks).length === 0) delete settings.hooks;
+    fs.writeFileSync(SETTINGS_PATH, JSON.stringify(settings, null, 2) + '\n');
+    console.log(`[1/3] Hooks removed   → ${SETTINGS_PATH}`);
+    changed = true;
   } else {
-    console.log('[1/2] No odoo-dev hook found in settings.json — skipping.');
+    console.log('[1/3] No odoo-dev hooks found in settings.json — skipping.');
+  }
+
+  // Remove protected-paths file
+  if (fs.existsSync(PROTECTED_PATHS)) {
+    fs.unlinkSync(PROTECTED_PATHS);
+    console.log(`[2/3] Protected paths removed → ${PROTECTED_PATHS}`);
+  } else {
+    console.log('[2/3] No odoo-protected-paths.json found — skipping.');
   }
 }
 
-// ── 2. Remove section from CLAUDE.md ─────────────────────────────────────────
+// ── 3. Remove section from CLAUDE.md ─────────────────────────────────────────
 
 if (!fs.existsSync(CLAUDE_MD_PATH)) {
-  console.log('[2/2] No CLAUDE.md found — skipping.');
+  console.log('[3/3] No CLAUDE.md found — skipping.');
 } else {
   let claudeMd = fs.readFileSync(CLAUDE_MD_PATH, 'utf8');
   const startIdx = claudeMd.indexOf(MARKER_START);
@@ -66,14 +87,14 @@ if (!fs.existsSync(CLAUDE_MD_PATH)) {
 
     if (claudeMd.trim() === '') {
       fs.unlinkSync(CLAUDE_MD_PATH);
-      console.log(`[2/2] CLAUDE.md removed (was empty after removal)`);
+      console.log(`[3/3] CLAUDE.md removed (was empty after removal)`);
     } else {
       fs.writeFileSync(CLAUDE_MD_PATH, claudeMd + '\n');
-      console.log(`[2/2] Rules removed   → ${CLAUDE_MD_PATH}`);
+      console.log(`[3/3] Rules removed   → ${CLAUDE_MD_PATH}`);
     }
     changed = true;
   } else {
-    console.log('[2/2] No odoo-dev section found in CLAUDE.md — skipping.');
+    console.log('[3/3] No odoo-dev section found in CLAUDE.md — skipping.');
   }
 }
 
