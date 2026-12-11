@@ -193,6 +193,14 @@ Shapes the ACCOUNTANT role's review.
 
 ## STEP DOC — PROJECT DOCUMENTATION (optional — always ask first)
 
+**Check CLAUDE.md first:**
+```
+Does CLAUDE.md contain <!-- doc-workflow --> block?
+  YES → doc workflow already configured. Load docs from docs-path, skip Q1-Q3.
+        Tell developer: "Loaded existing doc config — [docs-selected]. Continuing."
+  NO  → Ask Q1 below.
+```
+
 After STEP 1 work type is confirmed, ask:
 
 ```
